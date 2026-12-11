@@ -1,171 +1,109 @@
-/**
- * Netlify Function Scaffold — Future Netlify AI Gateway Integration
- *
- * Endpoint: POST /.netlify/functions/generate-yearmark
- *
- * IMPORTANT:
- * - During the initial frontend-only build, the client operates in mock mode
- *   (VITE_YEARMARK_API_MODE=mock) and does not call this endpoint or consume
- *   any AI credits.
- * - When ready to activate live AI generation, configure NETLIFY_AI_GATEWAY_URL
- *   and NETLIFY_AI_GATEWAY_TOKEN in your Netlify site environment variables,
- *   wire the marked section below, and set VITE_YEARMARK_API_MODE=netlify.
- */
+import { GoogleGenAI } from '@google/genai';
 
-interface IncomingReflection {
-  displayName?: unknown;
-  year?: unknown;
-  biggestAchievement?: unknown;
-  memorableMoments?: unknown;
-  biggestChallenge?: unknown;
-  lessonsLearned?: unknown;
-  gratitude?: unknown;
-  lookingAhead?: unknown;
-}
+type Reflection = {
+  displayName?: unknown; year?: unknown; biggestAchievement?: unknown;
+  memorableMoments?: unknown; biggestChallenge?: unknown; lessonsLearned?: unknown;
+  gratitude?: unknown; lookingAhead?: unknown;
+};
+type CleanReflection = {
+  displayName: string; year: number; biggestAchievement: string; memorableMoments: string;
+  biggestChallenge: string; lessonsLearned: string; gratitude: string; lookingAhead: string;
+};
+const headers = { 'Content-Type': 'application/json; charset=utf-8' };
+const reply = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers });
+const clean = (v: unknown, max: number) =>
+  typeof v === 'string' ? v.replace(/\r\n/g, '\n').trim().slice(0, max) : '';
 
-interface SanitizedReflection {
-  displayName: string;
-  year: number;
-  biggestAchievement: string;
-  memorableMoments: string;
-  biggestChallenge: string;
-  lessonsLearned: string;
-  gratitude: string;
-  lookingAhead: string;
-}
-
-const MAX_NAME_LENGTH = 80;
-const MAX_FIELD_LENGTH = 2000;
-
-function sanitizeString(value: unknown, maxLength: number): string {
-  if (typeof value !== 'string') return '';
-  return value.replace(/\r\n/g, '\n').trim().slice(0, maxLength);
-}
-
-function validateAndSanitize(payload: unknown): {
-  valid: boolean;
-  error?: string;
-  data?: SanitizedReflection;
-} {
-  if (!payload || typeof payload !== 'object') {
-    return { valid: false, error: 'Invalid request payload.' };
+function validate(body: unknown): CleanReflection {
+  if (!body || typeof body !== 'object' || !(body as {reflection?: Reflection}).reflection) {
+    throw new Error('Invalid request payload.');
   }
-
-  const container = payload as { reflection?: IncomingReflection };
-  const input = container.reflection;
-  if (!input || typeof input !== 'object') {
-    return { valid: false, error: 'Missing reflection object.' };
-  }
-
-  const rawYear = Number(input.year);
-  if (!Number.isInteger(rawYear) || rawYear < 1950 || rawYear > 2100) {
-    return { valid: false, error: 'Please select a valid calendar year.' };
-  }
-
-  const data: SanitizedReflection = {
-    displayName: sanitizeString(input.displayName, MAX_NAME_LENGTH),
-    year: rawYear,
-    biggestAchievement: sanitizeString(input.biggestAchievement, MAX_FIELD_LENGTH),
-    memorableMoments: sanitizeString(input.memorableMoments, MAX_FIELD_LENGTH),
-    biggestChallenge: sanitizeString(input.biggestChallenge, MAX_FIELD_LENGTH),
-    lessonsLearned: sanitizeString(input.lessonsLearned, MAX_FIELD_LENGTH),
-    gratitude: sanitizeString(input.gratitude, MAX_FIELD_LENGTH),
-    lookingAhead: sanitizeString(input.lookingAhead, MAX_FIELD_LENGTH),
+  const raw = (body as {reflection: Reflection}).reflection;
+  const year = Number(raw.year);
+  if (!Number.isInteger(year) || year < 1950 || year > 2100) throw new Error('Please select a valid calendar year.');
+  const r: CleanReflection = {
+    displayName: clean(raw.displayName, 80), year,
+    biggestAchievement: clean(raw.biggestAchievement, 2000),
+    memorableMoments: clean(raw.memorableMoments, 2000),
+    biggestChallenge: clean(raw.biggestChallenge, 2000),
+    lessonsLearned: clean(raw.lessonsLearned, 2000),
+    gratitude: clean(raw.gratitude, 2000),
+    lookingAhead: clean(raw.lookingAhead, 2000),
   };
-
-  const hasAtLeastOneField = [
-    data.biggestAchievement,
-    data.memorableMoments,
-    data.biggestChallenge,
-    data.lessonsLearned,
-    data.gratitude,
-    data.lookingAhead,
-  ].some((field) => field.length > 0);
-
-  if (!hasAtLeastOneField) {
-    return {
-      valid: false,
-      error: 'Please provide at least one reflection response before generating.',
-    };
+  if (![r.biggestAchievement,r.memorableMoments,r.biggestChallenge,r.lessonsLearned,r.gratitude,r.lookingAhead].some(Boolean)) {
+    throw new Error('Please provide at least one reflection response before generating.');
   }
-
-  return { valid: true, data };
+  return r;
 }
-
-export function buildYearmarkAiPrompt(reflection: SanitizedReflection): string {
-  const sections: string[] = [
-    `Year: ${reflection.year}`,
-    reflection.displayName ? `Name: ${reflection.displayName}` : 'Name: (not provided)',
-    reflection.biggestAchievement ? `Biggest achievement: ${reflection.biggestAchievement}` : '',
-    reflection.memorableMoments ? `Memorable moments: ${reflection.memorableMoments}` : '',
-    reflection.biggestChallenge ? `Biggest challenge: ${reflection.biggestChallenge}` : '',
-    reflection.lessonsLearned ? `Lessons learned: ${reflection.lessonsLearned}` : '',
-    reflection.gratitude ? `Gratitude: ${reflection.gratitude}` : '',
-    reflection.lookingAhead ? `Looking ahead: ${reflection.lookingAhead}` : '',
-  ].filter(Boolean);
-
-  return [
-    'You are the editorial writer for Yearmark, a calm and reflective personal year-in-review publication.',
-    'Rules:',
-    '1. Write warmly, clearly, and naturally—like a thoughtful personal essay.',
-    '2. NEVER invent events, names, numbers, achievements, or relationships not provided by the user.',
-    '3. If a reflection field was not provided, omit that corresponding section key from the JSON output.',
-    '4. Return strictly valid JSON matching the YearmarkRecap schema.',
-    '',
-    'User Reflections:',
-    ...sections,
-  ].join('\n');
+const paragraphs = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map(x => x.trim()).filter(Boolean).slice(0,3) : [];
+function section(v: unknown, title: string, lead: string) {
+  if (!v || typeof v !== 'object') return undefined;
+  const s = v as Record<string, unknown>;
+  const p = paragraphs(s.paragraphs);
+  if (!p.length) return undefined;
+  const h = typeof s.highlight === 'string' ? s.highlight.trim() : '';
+  return { title, lead: typeof s.lead === 'string' && s.lead.trim() ? s.lead.trim() : lead, paragraphs: p, ...(h ? {highlight:h} : {}) };
 }
-
+function makePrompt(r: CleanReflection) {
+  return `You are Yearmark's thoughtful editorial writer. Create a polished personal year-in-review using only the user's own reflections.
+Rules: Never invent facts, people, events, dates, numbers, achievements, relationships, feelings or outcomes. Preserve the user's meaning and first-person perspective. Improve clarity and flow without adding unsupported detail. Omit optional sections whose matching answer is empty. The future-self note may encourage but must not claim unsupported facts. Return only valid JSON, no markdown.
+Return this shape:
+{"oneSentenceSummary":"one grounded sentence","proudestMoments":{"title":"Your Proudest Moments","lead":"short lead","paragraphs":["1-3 paragraphs"],"highlight":"optional"},"momentsWorthRemembering":{"title":"Moments Worth Remembering","lead":"short lead","paragraphs":["1-3 paragraphs"],"highlight":"optional"},"challengesOvercame":{"title":"Challenges You Overcame","lead":"short lead","paragraphs":["1-3 paragraphs"]},"lessonsLearned":{"title":"Lessons You Learned","lead":"short lead","paragraphs":["1-3 paragraphs"],"highlight":"optional"},"gratitude":{"title":"What You're Grateful For","lead":"short lead","paragraphs":["1-3 paragraphs"]},"noteToFutureSelf":{"salutation":"Dear name or Future Self,","paragraphs":["one or two paragraphs"],"closing":"With steadiness for next year"}}
+Include only the optional sections supported by non-empty answers. Always include oneSentenceSummary and noteToFutureSelf.
+YEAR: ${r.year}
+NAME: ${r.displayName || '(not provided)'}
+BIGGEST ACHIEVEMENT: ${r.biggestAchievement || '(not provided)'}
+MEMORABLE MOMENTS: ${r.memorableMoments || '(not provided)'}
+BIGGEST CHALLENGE: ${r.biggestChallenge || '(not provided)'}
+LESSONS LEARNED: ${r.lessonsLearned || '(not provided)'}
+GRATITUDE: ${r.gratitude || '(not provided)'}
+LOOKING AHEAD: ${r.lookingAhead || '(not provided)'}`;
+}
 export default async function handler(request: Request): Promise<Response> {
-  if (request.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed. Use POST.' }), {
-      status: 405,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
+  if (request.method !== 'POST') return reply({error:'Method not allowed. Use POST.'},405);
   let body: unknown;
+  try { body = await request.json(); } catch { return reply({error:'Request body must be valid JSON.'},400); }
+  let r: CleanReflection;
+  try { r = validate(body); } catch (e) { return reply({error:e instanceof Error ? e.message : 'Invalid reflection.'},400); }
+
+  // Netlify injects these values into Functions when AI Gateway is enabled.
+  if (!process.env.GEMINI_API_KEY || !process.env.GOOGLE_GEMINI_BASE_URL) {
+    return reply({error:'Netlify AI Gateway is unavailable for this deployment. Check that AI features are enabled for this Netlify site.'},503);
+  }
   try {
-    body = await request.json();
-  } catch {
-    return new Response(JSON.stringify({ error: 'Request body must be valid JSON.' }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
+    const ai = new GoogleGenAI({});
+    const result = await ai.models.generateContent({
+      model: process.env.YEARMARK_AI_MODEL || 'gemini-3.5-flash-lite',
+      contents: makePrompt(r),
+      config: { responseMimeType:'application/json', temperature:0.55, maxOutputTokens:2200 },
     });
+    if (!result.text?.trim()) return reply({error:'The AI service returned an empty response. Please try again.'},502);
+    const data = JSON.parse(result.text.trim()) as Record<string, unknown>;
+    const note = data.noteToFutureSelf as Record<string, unknown> | undefined;
+    const noteParagraphs = paragraphs(note?.paragraphs);
+    const summary = typeof data.oneSentenceSummary === 'string' ? data.oneSentenceSummary.trim() : '';
+    if (!summary || !noteParagraphs.length) throw new Error('Incomplete AI response');
+    const now = new Date().toISOString();
+    const name = r.displayName;
+    return reply({recap:{
+      id:`ym-${r.year}-${crypto.randomUUID()}`, year:r.year, displayName:name,
+      generatedAt:now, generationSource:'netlify-ai-gateway', oneSentenceSummary:summary,
+      proudestMoments:section(data.proudestMoments,'Your Proudest Moments','Your achievements.'),
+      momentsWorthRemembering:section(data.momentsWorthRemembering,'Moments Worth Remembering','Your memorable moments.'),
+      challengesOvercame:section(data.challengesOvercame,'Challenges You Overcame','Your challenges.'),
+      lessonsLearned:section(data.lessonsLearned,'Lessons You Learned','Your lessons.'),
+      gratitude:section(data.gratitude,"What You're Grateful For",'Your gratitude.'),
+      noteToFutureSelf:{
+        salutation:typeof note?.salutation==='string' ? note.salutation : (name ? `Dear ${name},` : 'Dear Future Self,'),
+        paragraphs:noteParagraphs,
+        closing:typeof note?.closing==='string' ? note.closing : `With steadiness for ${r.year+1}`,
+      },
+      sourceReflections:r,
+    }});
+  } catch (error) {
+    console.error('[Yearmark] AI Gateway request failed:',error);
+    return reply({error:'Yearmark could not create your recap right now. Please try again in a moment.'},502);
   }
-
-  const validation = validateAndSanitize(body);
-  if (!validation.valid || !validation.data) {
-    return new Response(JSON.stringify({ error: validation.error }), {
-      status: 400,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  const gatewayUrl = process.env.NETLIFY_AI_GATEWAY_URL;
-  const gatewayToken = process.env.NETLIFY_AI_GATEWAY_TOKEN;
-
-  if (!gatewayUrl || !gatewayToken) {
-    return new Response(
-      JSON.stringify({
-        error:
-          'Netlify AI Gateway is not configured yet. Keep VITE_YEARMARK_API_MODE=mock during initial frontend preview.',
-      }),
-      {
-        status: 501,
-        headers: { 'Content-Type': 'application/json' },
-      }
-    );
-  }
-
-  return new Response(
-    JSON.stringify({
-      error: 'Live Netlify AI Gateway request handler is scaffolded and awaiting activation.',
-    }),
-    {
-      status: 501,
-      headers: { 'Content-Type': 'application/json' },
-    }
-  );
 }
