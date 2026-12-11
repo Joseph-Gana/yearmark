@@ -1,0 +1,8 @@
+{
+  "name": "Yearmark",
+  "description": "A personal, registration-free web app that transforms your reflections into a beautiful year-in-review story.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
