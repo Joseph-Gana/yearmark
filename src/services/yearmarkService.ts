@@ -7,7 +7,7 @@ import {
   YearmarkRecap,
 } from '../types/yearmark';
 
-const API_MODE = (import.meta.env.VITE_YEARMARK_API_MODE as string | undefined) ?? 'mock';
+const API_MODE = (import.meta.env.VITE_YEARMARK_API_MODE as string | undefined) ?? 'netlify';
 const NETLIFY_FUNCTION_URL =
   (import.meta.env.VITE_YEARMARK_FUNCTION_URL as string | undefined) ??
   '/.netlify/functions/generate-yearmark';
@@ -406,8 +406,12 @@ export async function generateYearmark(
     };
   }
 
-  await new Promise((resolve) => window.setTimeout(resolve, 950));
-  return buildMockRecap(input, options);
+  if (API_MODE === 'mock') {
+    await new Promise((resolve) => window.setTimeout(resolve, 300));
+    return buildMockRecap(input, options);
+  }
+
+  throw new Error('Yearmark is not configured for live AI generation. Please check the deployment settings.');
 }
 
 export function formatRecapAsPlainText(recap: YearmarkRecap): string {
