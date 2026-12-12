@@ -393,8 +393,16 @@ export async function generateYearmark(
     }
 
     const data = (await response.json()) as GenerateYearmarkResponse;
-    if (!data?.recap) {
-      throw new Error('The recap response was incomplete. Please try again.');
+    if (!data?.recap || data.recap.generationSource !== 'netlify-ai-gateway') {
+      throw new Error('Yearmark did not receive a verified live AI response. Please try again later.');
+    }
+    if (
+      typeof data.recap.oneSentenceSummary !== 'string' ||
+      !data.recap.oneSentenceSummary.trim() ||
+      !Array.isArray(data.recap.noteToFutureSelf?.paragraphs) ||
+      data.recap.noteToFutureSelf.paragraphs.length === 0
+    ) {
+      throw new Error('The AI recap response was incomplete. Please try again.');
     }
 
     const nowIso = new Date().toISOString();
