@@ -82,16 +82,16 @@ function makePrompt(r: CleanReflection) {
     "Return only valid JSON, with no markdown or commentary, using this shape:",
     '{"oneSentenceSummary":"one grounded, meaningful sentence","proudestMoments":{"lead":"short specific lead","paragraphs":["developed reflection"],"highlight":"optional concise highlight"},"momentsWorthRemembering":{"lead":"short specific lead","paragraphs":["developed reflection"],"highlight":"optional concise highlight"},"challengesOvercame":{"lead":"short specific lead","paragraphs":["developed reflection"]},"lessonsLearned":{"lead":"short specific lead","paragraphs":["developed reflection"],"highlight":"optional concise highlight"},"gratitude":{"lead":"short specific lead","paragraphs":["developed reflection"]},"noteToFutureSelf":{"salutation":"Dear name or Future Self,","paragraphs":["one or two thoughtful paragraphs"],"closing":"short sign-off"}}',
     "Include a section only when its matching answer is non-empty. Always include oneSentenceSummary and noteToFutureSelf. Do not include empty sections. The application supplies official section titles; do not add title fields."
-  ].join("\\n");
+  ].join("\n");
   return prompt +
-    "\\nYEAR: " + r.year +
-    "\\nNAME: " + (r.displayName || "(not provided)") +
-    "\\nBIGGEST ACHIEVEMENT: " + (r.biggestAchievement || "(not provided)") +
-    "\\nMEMORABLE MOMENTS: " + (r.memorableMoments || "(not provided)") +
-    "\\nBIGGEST CHALLENGE: " + (r.biggestChallenge || "(not provided)") +
-    "\\nLESSONS LEARNED: " + (r.lessonsLearned || "(not provided)") +
-    "\\nGRATITUDE: " + (r.gratitude || "(not provided)") +
-    "\\nLOOKING AHEAD: " + (r.lookingAhead || "(not provided)");
+    "\nYEAR: " + r.year +
+    "\nNAME: " + (r.displayName || "(not provided)") +
+    "\nBIGGEST ACHIEVEMENT: " + (r.biggestAchievement || "(not provided)") +
+    "\nMEMORABLE MOMENTS: " + (r.memorableMoments || "(not provided)") +
+    "\nBIGGEST CHALLENGE: " + (r.biggestChallenge || "(not provided)") +
+    "\nLESSONS LEARNED: " + (r.lessonsLearned || "(not provided)") +
+    "\nGRATITUDE: " + (r.gratitude || "(not provided)") +
+    "\nLOOKING AHEAD: " + (r.lookingAhead || "(not provided)");
 }
 export default async function handler(request: Request): Promise<Response> {
   if (request.method !== 'POST') return reply({error:'Method not allowed. Use POST.'},405);
